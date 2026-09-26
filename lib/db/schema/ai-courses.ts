@@ -8,7 +8,9 @@ import {
   jsonb,
   unique,
   index,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 import { users } from "./users";
 
 /**
@@ -102,6 +104,11 @@ export const aiChapters = pgTable(
   (table) => [
     unique("ai_chapters_course_order_unique").on(table.courseId, table.orderIndex),
     unique("ai_chapters_course_outline_unique").on(table.courseId, table.outlineId),
+    // Database-level guarantee that a course never has two chapters generating
+    // at once, even if two requests race past the application checks.
+    uniqueIndex("ai_chapters_one_generating_per_course")
+      .on(table.courseId)
+      .where(sql`${table.status} = 'generating_content'`),
   ]
 );
 

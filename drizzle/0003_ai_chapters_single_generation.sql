@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "ai_chapters_one_generating_per_course" ON "ai_chapters" USING btree ("course_id") WHERE "ai_chapters"."status" = 'generating_content';
