@@ -7,6 +7,7 @@ import {
   type GenerationClaim,
 } from "@/lib/dal/course-creator";
 import { CourseCreatorAIError, generateContent, generateOutline, generateQuiz } from "./ai";
+import type { GenerationEvent } from "./events";
 import type { Difficulty } from "./schema";
 
 /**
@@ -17,13 +18,7 @@ import type { Difficulty } from "./schema";
  * crash can never leave a chapter with content but no quiz.
  */
 
-export type GenerationEvent =
-  | { type: "chapter.start"; outlineId: string; title: string; isRegeneration: boolean }
-  | { type: "content.ready"; outlineId: string; sections: number }
-  | { type: "quiz.ready"; outlineId: string; questions: number }
-  | { type: "chapter.complete"; outlineId: string }
-  | { type: "course.complete" }
-  | { type: "generation.error"; outlineId?: string; message: string };
+export type { GenerationEvent };
 
 export type EmitEvent = (event: GenerationEvent) => void;
 

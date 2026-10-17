@@ -11,12 +11,14 @@ import {
   Settings,
   GraduationCap,
   Sparkles,
+  WandSparkles,
 } from 'lucide-react';
 
 const mainNav = [
   { label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
   { label: 'My Roadmap', href: '/roadmap', icon: Map },
   { label: 'Courses', href: '/courses', icon: GraduationCap },
+  { label: 'Course Creator', href: '/course-creator', icon: WandSparkles },
   { label: 'Resources', href: '/resources', icon: BookOpen },
   { label: 'Progress', href: '/progress', icon: BarChart3 },
   { label: 'Assistant', href: '/assistant', icon: Sparkles },
