@@ -15,6 +15,7 @@ This is not the static prototype the project started as. Every number on screen 
   - [Onboarding and roadmap generation](#onboarding-and-roadmap-generation)
   - [Roadmap graph and node status](#roadmap-graph-and-node-status)
   - [Courses and quizzes](#courses-and-quizzes)
+  - [AI Course Creator](#ai-course-creator)
   - [Metrics engine](#metrics-engine)
   - [Resources](#resources)
 - [Getting started](#getting-started)
@@ -241,6 +242,30 @@ flowchart LR
 
 Chapter content is hand-authored HTML, sanitized with DOMPurify before being rendered with `dangerouslySetInnerHTML`. Passing a chapter's quiz (score at least 60%, `Math.ceil(total * 0.6)`) marks that chapter complete in `user_course_progress`.
 
+### AI Course Creator
+
+Learners can generate a course on any topic at `/course-creator`. It is a port of the course generation engine in Zobique, adapted to Next.js and the Pathway data layer.
+
+```mermaid
+flowchart TD
+    Topic["Topic + level"] -->|outline agent| Review["Outline review: edit, reorder, add, remove"]
+    Review -->|Start| Gen["Write one chapter: content agent, then quiz agent"]
+    Gen -->|single checkpoint write| Read["Chapter reader + checkpoint quiz"]
+    Read -->|score below 60%| Read
+    Read -->|score 60% or more| Next{"More chapters?"}
+    Next -->|yes| Gen
+    Next -->|no| Done["Course complete"]
+```
+
+- **One chapter per step.** A single LLM call cannot reliably write a whole course, so each chapter is its own step. The content agent sees the full outline plus one-sentence summaries of the last six finished chapters (never their full text); the quiz agent sees only its own chapter. Context stays bounded however long the course is.
+- **Models and resilience.** Groq `openai/gpt-oss-120b`, falling back to `gpt-oss-20b`, in JSON mode with two attempts per model and `retry-after` handling. Output is repaired and validated in `lib/course-creator/normalize.ts` (key aliases, code fences, `A)` option prefixes, answer resolution, option shuffling). A chapter under 5 sections or 450 words is retried and the best attempt is kept. If the model is down the learner sees an error, never placeholder content.
+- **Persistence.** `ai_courses`, `ai_chapters`, `ai_quizzes` and `ai_quiz_attempts` (separate from the seeded catalogue). A chapter and its quiz are written together as one checkpoint. A chapter is claimed with a conditional `UPDATE`, backed by a partial unique index, so racing requests cannot both generate it; a chapter stuck generating for over 5 minutes is released as failed or back to its quiz.
+- **Progress streaming.** Generation answers with newline-delimited JSON events (`chapter.start`, `content.ready`, `quiz.ready`, `chapter.complete`, `generation.error`) plus a heartbeat, rather than a websocket, which serverless hosts cannot hold. Generation still finishes if the browser disconnects.
+- **Controls.** Pause and resume, skip, retry a failed chapter, and regenerate a chapter (up to 3 times; regenerating a completed chapter asks the learner to retake its quiz).
+- **Safety.** The quiz answer key and explanations stay on the server until a passing attempt. Chapter markdown is parsed to an AST and rendered as React elements (no raw HTML). Mermaid diagrams are validated server-side, rendered with `securityLevel: "strict"`, and displayed as an `<img>` data URI so script cannot run.
+
+Code lives in `lib/course-creator/`, `lib/dal/course-creator.ts`, `app/api/course-creator/`, and `components/course-creator/`.
+
 ### Metrics engine
 
 `lib/dal/metrics.ts` is the single derivation layer for both the dashboard and the progress page. Nothing on either page computes its own numbers; they only render what this file returns. It reads:
@@ -257,13 +282,15 @@ A brand-new user with no activity still gets a coherent dashboard: the "Pace Ind
 
 ## Getting started
 
+This project uses [pnpm](https://pnpm.io).
+
 ```bash
-npm install
-cp .env.example .env.local   # fill in Clerk, Groq, and Neon credentials
-npx drizzle-kit generate     # generate SQL migrations from the schema
-npx drizzle-kit migrate      # apply them to your Neon database
-npm run db:seed              # seed courses, chapters, quizzes, and curated resources
-npm run dev
+pnpm install
+cp .env.example .env.local        # fill in Clerk, Groq, and Neon credentials
+pnpm exec drizzle-kit generate    # generate SQL migrations from the schema
+pnpm exec drizzle-kit migrate     # apply them to your Neon database
+pnpm db:seed                      # seed courses, chapters, quizzes, and curated resources
+pnpm dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000). Sign up, complete the questionnaire, and the roadmap generates against your live Groq and Neon credentials, this is a real end-to-end flow, not a demo mode.
@@ -276,18 +303,22 @@ See `.env.example` for the full list. At minimum you need:
 - `GROQ_API_KEY`: from [console.groq.com](https://console.groq.com).
 - `DATABASE_URL`: a Neon Postgres connection string (use the pooled connection string).
 
+Optional, for the AI Course Creator (all have defaults): `COURSE_CREATOR_MODEL` (`openai/gpt-oss-120b`), `COURSE_CREATOR_FALLBACK_MODEL` (`openai/gpt-oss-20b`), `COURSE_CREATOR_MAX_TOKENS` (`8000`), `COURSE_CREATOR_TIMEOUT_MS` (`60000`, per model call).
+
 ## Scripts
 
 | Command | Description |
 |---|---|
-| `npm run dev` | Start the dev server (Turbopack) |
-| `npm run build` | Production build |
-| `npm run start` | Serve the production build |
-| `npm run lint` | ESLint |
-| `npm run db:seed` | Seed courses, chapters, quizzes, and curated resources (idempotent, safe to re-run) |
+| `pnpm dev` | Start the dev server (Turbopack) |
+| `pnpm build` | Production build |
+| `pnpm start` | Serve the production build |
+| `pnpm lint` | ESLint |
+| `pnpm exec vitest run` | Unit tests (course creator parsing, state machine, rendering safety) |
+| `pnpm db:seed` | Seed courses, chapters, quizzes, and curated resources (idempotent, safe to re-run) |
 
 ## Known limitations
 
 - **Neon connection flakiness in development.** Neon's serverless compute can autosuspend after inactivity, which occasionally surfaces as a dropped WebSocket on the next query. `lib/db/retry.ts` retries the hottest query (`requireUser`) with backoff, and `lib/db/client.ts` attaches a pool error handler so a dropped connection cannot crash the whole process, but this is a mitigation, not a fix for the underlying autosuspend behavior.
 - **The onboarding questionnaire's structured choices, not free text, drive generation.** The one free-text field (`additionalNotes`, capped at 200 characters) is sanitized and treated as untrusted context, it can influence emphasis but cannot introduce a node outside the fixed CS tag vocabulary.
+- **Course Creator generation holds one request open.** Writing a chapter (content agent plus quiz agent) runs inside a single request with `maxDuration = 300`. A host that caps functions lower (for example 60s) can cut a long generation short; the chapter is then released as failed after the 5-minute stale window and can be retried.
 - **The dashboard's "recommended next" and "modules needing attention" lists use simple heuristics** (first N available or in-progress nodes), not a scored ranking model.

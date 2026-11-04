@@ -7,13 +7,19 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Commands
 
 ```bash
-npm run dev      # start dev server (localhost:3000)
-npm run build    # production build
-npm run start    # serve production build
-npm run lint     # eslint
+pnpm dev                  # start dev server (localhost:3000)
+pnpm build                # production build
+pnpm start                # serve production build
+pnpm lint                 # eslint
+pnpm exec vitest run      # unit tests (tests/**)
+pnpm exec tsc --noEmit    # type-check
 ```
 
-There is no test suite configured in this repo. Both `bun.lock` and `package-lock.json` are present — confirm with whoever is running commands which package manager is actually in use before adding/removing dependencies, since installing with one will not update the other's lockfile.
+**pnpm is the package manager** — use it for everything (`pnpm add`, `pnpm exec <bin>` instead of `npx`). `pnpm-lock.yaml` is the only lockfile; do not use npm/bun/yarn, which would create a competing lockfile. Build-script approvals live in `pnpm-workspace.yaml` (`allowBuilds`).
+
+## AI Course Creator
+
+`/course-creator` generates a personalised course from a topic. It is a port of Zobique's course generation engine: outline agent → learner edits the outline → one chapter at a time (content agent, then quiz agent), where passing the quiz (>= 60%) unlocks the next chapter. Code: `lib/course-creator/*` (agents, prompts, pure normalizers, state machine), `lib/dal/course-creator.ts` (all DB access, user-scoped), `app/api/course-creator/**` (REST + NDJSON streaming), `components/course-creator/*` (UI), tests in `tests/course-creator/`. Tables: `ai_courses`, `ai_chapters`, `ai_quizzes`, `ai_quiz_attempts` (separate from the seeded `courses`/`chapters`). Never select `correctAnswer`/`explanation` into a client-facing result, and never render model output with `dangerouslySetInnerHTML` (use `components/course-creator/Markdown.tsx`).
 
 ## Architecture
 
