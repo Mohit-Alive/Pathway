@@ -78,6 +78,27 @@ describe("parseMarkdown", () => {
     expect(ol).toMatchObject({ type: "list", ordered: true });
   });
 
+  it("parses typographic bullets (a real model output, one bullet per line)", () => {
+    const raw =
+      "• **Forgetting `.`** at the end of `docker build` – Docker then looks in the wrong context.\n" +
+      "• **Hard‑coding host paths** in `COPY` – use relative paths inside the build context.\n" +
+      "• **Running as root** inside containers – add a non‑root user.\n\n" +
+      "These slip‑ups often cause confusing errors.";
+    const blocks = parseMarkdown(raw);
+    expect(blocks.map((b) => b.type)).toEqual(["list", "paragraph"]);
+    const list = blocks[0];
+    expect(list.type === "list" && list.ordered).toBe(false);
+    expect(list.type === "list" && list.items).toHaveLength(3);
+    expect(list.type === "list" && list.items[0][0]).toEqual({
+      type: "bold",
+      children: [{ type: "text", value: "Forgetting " }, { type: "code", value: "." }],
+    });
+  });
+
+  it("does not mistake **bold** at the start of a line for a bullet", () => {
+    expect(parseMarkdown("**Bold** start of a paragraph")[0].type).toBe("paragraph");
+  });
+
   it("separates a list from the paragraph that follows it", () => {
     const blocks = parseMarkdown("- a\n- b\nplain text after");
     expect(blocks.map((b) => b.type)).toEqual(["list", "paragraph"]);

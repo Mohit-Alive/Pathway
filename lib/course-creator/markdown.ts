@@ -71,7 +71,8 @@ export function parseInline(text: string): Inline[] {
 const FENCE_OPEN_RE = /^\s*```\s*([^\s`]*)/;
 const FENCE_CLOSE_RE = /^\s*```\s*$/;
 const HEADING_RE = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/;
-const UL_RE = /^\s*[-*+]\s+(.*)$/;
+// Models often emit typographic bullets ("• item") instead of "- item".
+const UL_RE = /^\s*[-*+•‣◦▪●]\s+(.*)$/;
 const OL_RE = /^\s*\d+[.)]\s+(.*)$/;
 const QUOTE_RE = /^\s*>\s?(.*)$/;
 const TABLE_SEP_RE = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
