@@ -1,3 +1,4 @@
+import { requireUser } from "@/lib/auth";
 import { listAiCourses } from "@/lib/dal/course-creator";
 import { createCourseOutline } from "@/lib/course-creator/orchestrator";
 import { errorResponse, readJson } from "@/lib/course-creator/http";
@@ -17,6 +18,7 @@ export async function GET() {
 /** Stage 1: generate an outline and save the course as a draft awaiting TOC review. */
 export async function POST(req: Request) {
   try {
+    await requireUser(); // authenticate before validating, so signed-out callers learn nothing
     const { topic, difficulty } = CreateOutlineInputSchema.parse(await readJson(req));
     const courseId = await createCourseOutline(topic, difficulty);
     return Response.json({ courseId }, { status: 201 });
