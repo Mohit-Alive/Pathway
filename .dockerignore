@@ -1,0 +1,24 @@
+# Never send secrets or local state into the build context
+.env
+.env.*
+!.env.example
+*.pem
+.git
+.gitignore
+
+# Rebuilt inside the image
+node_modules
+.next
+out
+build
+coverage
+tsconfig.tsbuildinfo
+npm-debug.log*
+
+# Not needed to build or run the app
+tests
+.claude
+*.md
+Dockerfile
+docker-compose.yml
+.dockerignore

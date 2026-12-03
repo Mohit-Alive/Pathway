@@ -295,6 +295,24 @@ pnpm dev
 
 Open [http://localhost:3000](http://localhost:3000). Sign up, complete the questionnaire, and the roadmap generates against your live Groq and Neon credentials, this is a real end-to-end flow, not a demo mode.
 
+### Running with Docker
+
+The app ships a `Dockerfile` and `docker-compose.yml`. There is no database container: the database is **Neon**, so compose only runs the app and `DATABASE_URL` points at your Neon project (use the *pooled* connection string; the app reaches it over WebSocket on outbound port 443).
+
+```bash
+cp .env.example .env                  # fill in Clerk, Groq and Neon values (compose reads .env, not .env.local)
+docker compose up --build             # app on http://localhost:3000  (APP_PORT=3100 to change the host port)
+
+# one-off database tasks, run against the Neon database in DATABASE_URL
+docker compose --profile tools run --rm migrate   # apply drizzle migrations
+docker compose --profile tools run --rm seed      # seed courses, chapters, quizzes, resources
+```
+
+- **Build vs runtime values.** The `NEXT_PUBLIC_*` Clerk values are inlined into the browser bundle at build time, so they are build args: change one and re-run `docker compose up --build`. `DATABASE_URL`, `CLERK_SECRET_KEY` and `GROQ_API_KEY` are runtime-only and never enter the image's layers or history.
+- **Image.** Multi-stage build on `node:22-bookworm-slim` using Next's `standalone` output (enabled by the Docker build only, via `NEXT_OUTPUT=standalone`, so `pnpm start` is unchanged). The runtime image is about 400 MB and runs as the non-root `node` user.
+- **Health checks.** The container's health check calls `/api/health?shallow=1`, which never queries the database, so it cannot keep a Neon compute awake and defeat its autosuspend. `GET /api/health` is the deep readiness check that runs `SELECT 1` against Neon.
+- **First deploy to a fresh Neon project:** run `migrate` and then `seed` once before using the app.
+
 ## Environment variables
 
 See `.env.example` for the full list. At minimum you need:
